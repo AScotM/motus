@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+            name="description"
+            content="Motus — an independent observatory for Vilnius public transport data."
+        />
+        <meta name="theme-color" content="#0a1016" />
+        <title>Motus — Vilnius mobility observatory</title>
+        <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.min.css" />
+        <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css" />
+        <link rel="stylesheet" href="assets/motus.css" />
+        <script defer src="assets/vendor/leaflet/leaflet.js"></script>
+        <script type="module" src="assets/app.js"></script>
+    </head>
+    <body>
+        <a class="skip-link" href="#main">Skip to dashboard</a>
+        <header class="topbar">
+            <div class="topbar-inner">
+                <a class="brand" href="./">
+                    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span><strong>motus</strong><small>Vilnius mobility observatory</small></span>
+                </a>
+                <nav class="page-nav" aria-label="Dashboard sections">
+                    <a href="#network">Network</a>
+                    <a href="#activity">Activity</a>
+                    <a href="#vehicles">Vehicles</a>
+                </nav>
+                <div class="header-status">
+                    <span id="connection" class="connection" data-state="waiting" role="status"
+                        ><i></i><span>Connecting</span></span
+                    >
+                    <span id="clock" class="clock">—</span>
+                </div>
+            </div>
+        </header>
+
+        <main id="main" class="container-fluid dashboard">
+            <div class="overview-heading">
+                <div>
+                    <p class="eyebrow">Vilnius · Lithuania</p>
+                    <h1>City in motion</h1>
+                    <p id="snapshot-note" class="subtle">Awaiting the first provider response.</p>
+                </div>
+                <div class="overview-actions">
+                    <button id="refresh" type="button" class="action-button">Refresh view</button>
+                    <a
+                        class="action-button primary-action disabled"
+                        id="csv-export"
+                        href="api/vehicles.csv"
+                        aria-disabled="true"
+                        tabindex="-1"
+                        >Export CSV</a
+                    >
+                    <button id="json-export" type="button" class="action-button" disabled>JSON</button>
+                </div>
+            </div>
+
+            <noscript
+                ><div class="notice">
+                    JavaScript is required to display the transport observatory. The collector does not
+                    provide simulated data.
+                </div></noscript
+            >
+            <div id="notice" class="notice" role="status" hidden></div>
+
+            <section class="metrics" aria-label="Vehicle observation summary">
+                <article class="metric-card panel">
+                    <h2>Fresh vehicles</h2>
+                    <div class="metric-value" id="metric-fresh">—</div>
+                    <div class="metric-detail" id="metric-reported">No report received</div>
+                </article>
+                <article class="metric-card panel">
+                    <h2><i class="legend-dot bus"></i>Buses</h2>
+                    <div class="metric-value" id="metric-bus">—</div>
+                    <div class="metric-detail" id="metric-bus-detail">Fresh positions</div>
+                </article>
+                <article class="metric-card panel">
+                    <h2><i class="legend-dot trolleybus"></i>Trolleybuses</h2>
+                    <div class="metric-value" id="metric-trolleybus">—</div>
+                    <div class="metric-detail" id="metric-trolley-detail">Fresh positions</div>
+                </article>
+                <article class="metric-card panel">
+                    <h2>Observed routes</h2>
+                    <div class="metric-value" id="metric-routes">—</div>
+                    <div class="metric-detail">With fresh vehicles</div>
+                </article>
+                <article class="metric-card panel">
+                    <h2>Mean speed</h2>
+                    <div class="metric-value" id="metric-speed">—</div>
+                    <div class="metric-detail" id="speed-samples">GPS measurements</div>
+                </article>
+                <article class="metric-card panel">
+                    <h2>Mean absolute deviation</h2>
+                    <div class="metric-value" id="metric-delay">—</div>
+                    <div class="metric-detail" id="deviation-samples">Reported schedule offset</div>
+                </article>
+            </section>
+
+            <div class="map-grid" id="network">
+                <section class="panel map-panel" aria-labelledby="map-title">
+                    <div class="panel-heading">
+                        <div>
+                            <h2 id="map-title">Transport network</h2>
+                            <p id="network-caption">Waiting for GTFS geography</p>
+                        </div>
+                        <div class="map-actions">
+                            <label class="toggle"><input id="show-stops" type="checkbox" /> Stops</label>
+                            <label class="toggle"
+                                ><input id="show-shapes" type="checkbox" checked /> Routes</label
+                            >
+                            <button type="button" class="action-button compact" id="fit-map">Fit map</button>
+                        </div>
+                    </div>
+                    <div class="map-frame">
+                        <div
+                            id="map"
+                            role="region"
+                            aria-label="Interactive map of real Vilnius transport observations and GTFS routes"
+                        ></div>
+                        <div id="map-message" class="map-message">Awaiting provider data</div>
+                    </div>
+                    <div class="map-footer">
+                        <div class="map-legend">
+                            <span><i class="legend-dot bus"></i> Bus</span
+                            ><span><i class="legend-dot trolleybus"></i> Trolleybus</span
+                            ><span><i class="legend-dot other"></i> Other</span
+                            ><span><i class="legend-dot stale"></i> Stale / unknown</span>
+                        </div>
+                        <span id="map-count" class="subtle">—</span>
+                    </div>
+                </section>
+
+                <aside class="right-stack">
+                    <section class="panel">
+                        <div class="panel-heading">
+                            <h2>Feed status</h2>
+                            <span id="gps-state" class="status-text">Waiting</span>
+                        </div>
+                        <dl class="feed-details">
+                            <div>
+                                <dt>Last GPS retrieval</dt>
+                                <dd id="retrieved">—</dd>
+                            </div>
+                            <div>
+                                <dt>Newest measurement</dt>
+                                <dd id="measured">—</dd>
+                            </div>
+                            <div>
+                                <dt>Freshness cutoff</dt>
+                                <dd id="freshness">—</dd>
+                            </div>
+                            <div>
+                                <dt>Older / unknown</dt>
+                                <dd id="stale-count">—</dd>
+                            </div>
+                            <div>
+                                <dt>Rejected / duplicate</dt>
+                                <dd id="data-quality">—</dd>
+                            </div>
+                            <div>
+                                <dt>GTFS archive</dt>
+                                <dd id="gtfs-status">—</dd>
+                            </div>
+                        </dl>
+                        <div class="source-note">
+                            Data provider:
+                            <a
+                                href="https://judu.lt/atviri-duomenys/"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                >SĮ Susisiekimo paslaugos (JUDU)</a
+                            >
+                        </div>
+                    </section>
+                    <section class="panel routes-panel">
+                        <div class="panel-heading">
+                            <h2>Route activity</h2>
+                            <p>Fresh vehicle reports</p>
+                        </div>
+                        <div id="route-activity" class="route-list">
+                            <p class="empty">No current observations.</p>
+                        </div>
+                    </section>
+                </aside>
+            </div>
+
+            <section class="panel activity-panel" id="activity">
+                <div class="panel-heading">
+                    <div>
+                        <h2>Observed activity</h2>
+                        <p>Locally collected aggregate history · no historical estimates</p>
+                    </div>
+                    <div class="history-control">
+                        <label for="hours">Window</label>
+                        <select id="hours" class="filter">
+                            <option value="1">1 hour</option>
+                            <option value="6" selected>6 hours</option>
+                            <option value="24">24 hours</option>
+                            <option value="168">7 days</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="chart-toolbar">
+                    <div class="map-legend">
+                        <span><i class="legend-line total"></i> All fresh vehicles</span
+                        ><span><i class="legend-line bus"></i> Buses</span
+                        ><span><i class="legend-line trolleybus"></i> Trolleybuses</span>
+                    </div>
+                    <span class="subtle" id="history-count">—</span>
+                </div>
+                <div class="chart-frame">
+                    <canvas
+                        id="history-chart"
+                        role="img"
+                        aria-label="Historical mean number of fresh vehicle reports"
+                        aria-describedby="history-summary"
+                    ></canvas>
+                </div>
+                <p class="chart-summary" id="history-summary">
+                    History accumulates as valid observations arrive.
+                </p>
+            </section>
+
+            <section id="vehicles" class="panel vehicle-panel">
+                <div class="panel-heading vehicle-heading">
+                    <div>
+                        <h2>Vehicle observations</h2>
+                        <p id="vehicle-count">No vehicle reports received</p>
+                    </div>
+                    <div class="filters">
+                        <label class="visually-hidden" for="search">Search vehicles</label
+                        ><input
+                            id="search"
+                            class="filter"
+                            type="search"
+                            placeholder="Vehicle, route, destination"
+                            autocomplete="off"
+                        />
+                        <label class="visually-hidden" for="mode">Transport mode</label
+                        ><select class="filter" id="mode">
+                            <option value="all">All modes</option>
+                            <option value="bus">Bus</option>
+                            <option value="trolleybus">Trolleybus</option>
+                            <option value="other">Other</option>
+                        </select>
+                        <label class="visually-hidden" for="route">Route</label
+                        ><select class="filter" id="route">
+                            <option value="all">All routes</option>
+                        </select>
+                        <label class="toggle"
+                            ><input id="fresh-only" type="checkbox" checked /> Fresh only</label
+                        >
+                    </div>
+                </div>
+                <div class="table-wrap" tabindex="0" role="region" aria-label="Transport observations table">
+                    <table class="motus-table">
+                        <caption class="visually-hidden">
+                            Vehicle observations, including age and signed deviation as reported by JUDU.
+                        </caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Vehicle</th>
+                                <th scope="col">Route</th>
+                                <th scope="col">Destination</th>
+                                <th scope="col">Speed</th>
+                                <th scope="col">Reported offset</th>
+                                <th scope="col">Measurement</th>
+                                <th scope="col">State</th>
+                            </tr>
+                        </thead>
+                        <tbody id="vehicle-rows">
+                            <tr>
+                                <td colspan="7">Awaiting provider data.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="table-footer">
+                    <span id="page-range">—</span>
+                    <div>
+                        <button id="prev-page" class="action-button compact" type="button" disabled>
+                            Previous</button
+                        ><button id="next-page" class="action-button compact" type="button" disabled>
+                            Next
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <footer class="footer">
+                <div><strong>Motus</strong> v1.0.0 · Independent observatory · GPLv3</div>
+                <div>
+                    Data:
+                    <a href="https://judu.lt/atviri-duomenys/" target="_blank" rel="noopener noreferrer"
+                        >SĮ Susisiekimo paslaugos (JUDU)</a
+                    >
+                    ·
+                    <a
+                        href="https://judu.lt/wp-content/uploads/2022/03/Duomenu-naudojimo-salygos-lt.pdf"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >Provider terms</a
+                    >
+                </div>
+            </footer>
+        </main>
+    </body>
+</html>
