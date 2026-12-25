@@ -1,0 +1,28 @@
+[Unit]
+Description=Motus Vilnius mobility observatory
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=motus
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/motus
+# Install and start only after satisfying the provider's data conditions.
+ExecStart=/usr/local/bin/motus -accept-terms -state-dir /var/lib/motus -listen 127.0.0.1:8090
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
